@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Bounding Boxes Overlap by 38 Rows. How Many Pixels Do the Layers Share?</title>
+<meta name="description" content="A pixel-by-pixel check of the lettering, person and yoga mat on a poster, with a short JavaScript example and three alpha thresholds.">
+<style>
+*{box-sizing:border-box}
+body{background:#faf9f5;color:#1a2726;font:1.22rem/1.65 Georgia,serif;margin:0}
+main{max-width:50rem;padding:clamp(1rem,4vw,3rem) 1.25rem 4rem;margin:auto}
+article{border-top:5px solid #117367}
+h1,h2,figcaption,table,.note{font-family:system-ui,sans-serif}
+h1{font-size:clamp(2rem,5.5vw,3.35rem);line-height:1.1;letter-spacing:-.04em;margin:.65em 0}
+h2{font-size:1.52rem;margin:1.6em 0 .5em;line-height:1.26;letter-spacing:-.025em}
+a{color:#006357;text-underline-offset:.15em}
+figure{margin:2em 0}
+img{display:block;width:100%;height:auto;border-radius:6px}
+figcaption,.note{font-size:.93rem;color:#475c59;line-height:1.5;margin-top:.7rem}
+.note{border-top:1px solid #bdccc8;margin-top:2rem;padding-top:1em}
+.scroll,pre{overflow-x:auto}
+table{width:100%;font-size:.95rem;font-variant-numeric:tabular-nums;border-collapse:collapse;white-space:nowrap}
+th,td{padding:.65rem .75rem;text-align:right;border-bottom:1px solid #cbd8d5}
+td:first-child,th:first-child{text-align:left}
+th{background:#e4eeea}
+code{font: .86em/1.55 ui-monospace,monospace}
+pre{background:#172f30;color:#f5fffb;padding:1rem;border-radius:.35rem;font-size:1.05rem}
+@media(max-width:540px){body{font-size:1.12rem}th,td{padding:.55rem .35rem;font-size:.86rem}}
+</style>
+</head>
+<body>
+<main><article>
+<h1>The Bounding Boxes Overlap by 38 Rows. How Many Pixels Do the Layers Share?</h1>
+<p>Zero, in this case. I checked again with the faintest edges included. Still zero.</p>
+<p>I work on AI Layer Editor. I was looking at the <strong>Studio poster</strong> in our <a href="https://ailayereditor.com/#examples">layer separation samples</a>, trying to answer a small question. If I slide the headline a little closer to the woman’s head, how do I tell when they touch?</p>
+<figure><img src="studio-poster.png" alt="The original Morning Flow poster followed by the background, lettering, yoga mat and person layers."><figcaption>The original Morning Flow poster followed by the background, lettering, yoga mat and person layers.</figcaption></figure>
+<p>The interesting bit is the gap between the end of FLOW and the back of her head. Look at the longer word above it. MORNING reaches much farther to the right. A rectangle around both words includes a generous patch of empty wall.</p>
+<p>Here’s what that patch does to a collision test.</p>
+<h2>Where the rectangles meet</h2>
+<p>I measured the public WebP previews for the text, mat and person. Each file has the same 1,152 × 864 canvas. I left the transparent padding in place so the coordinates would line up.</p>
+<p>For the first pass I counted a pixel as occupied when its alpha was at least 128 on a scale from 0 to 255. The origin is the top left. Both ends of each range are included.</p>
+<div class="scroll"><table><thead><tr><th>Layer</th><th>Horizontal range</th><th>Vertical range</th><th>Occupied pixels</th></tr></thead><tbody><tr><td>MORNING FLOW</td><td>102–556</td><td>148–319</td><td>16,054</td></tr><tr><td>Woman</td><td>219–801</td><td>282–744</td><td>64,204</td></tr><tr><td>Yoga mat</td><td>132–939</td><td>701–766</td><td>44,920</td></tr></tbody></table></div>
+<p>The headline and the person share rows 282 through 319 in their bounding boxes. That’s 38 rows. Across those rows, the boxes overlap by 338 columns. A collision test based on rectangles would flag 12,844 possible pixels.</p>
+<p>So I checked those positions in the actual layers.</p>
+<h2>The check I used</h2>
+<p>Take two RGBA buffers from the same coordinate system. In the browser, draw each layer on its own transparent canvas at its natural size, then read each canvas with <code>getImageData</code>. The fourth byte of each pixel is alpha.</p>
+<pre><code>// Both layers must still be on their original canvas.
+function sharedPixels(a, b, cutoff = 128) {
+  if (a.width !== b.width || a.height !== b.height) {
+    throw new Error(&quot;Layer sizes differ&quot;);
+  }
+  let shared = 0;
+  for (let i = 3; i &lt; a.data.length; i += 4) {
+    if (a.data[i] &gt;= cutoff &amp;&amp; b.data[i] &gt;= cutoff) {
+      shared++;
+    }
+  }
+  return shared;
+}</code></pre>
+<p>I used the yoga mat as a sanity check. If the routine kept giving me zero, I wanted a pair that had a good reason to overlap. The woman’s feet and lower leg sit on the mat.</p>
+<div class="scroll"><table><thead><tr><th>Alpha cutoff</th><th>Lettering and woman</th><th>Mat and woman</th></tr></thead><tbody><tr><td>1</td><td>0</td><td>9,300</td></tr><tr><td>128</td><td>0</td><td>8,306</td></tr><tr><td>255</td><td>0</td><td>7,136</td></tr></tbody></table></div>
+<p>That last column is useful. At a cutoff of 1, a barely visible edge counts. At 255, both pixels have to be fully opaque. The mat changes by more than two thousand pixels between those two rules. The lettering stays clear either way.</p>
+<h2>What I’d do in an editor</h2>
+<p>I’d use the bounding boxes to skip pairs that are far apart. Once two boxes meet, I’d run the alpha check over their intersection, with both layers placed at their current positions. The little function above scans the whole canvas for clarity.</p>
+<p>For the poster, I’d let the title move past the first rectangle warning. Then I’d stop and look at the space around the letters. Zero shared pixels can still leave a headline uncomfortably close to somebody’s ear.</p>
+<p class="note"><em>These measurements use the public preview files at their original positions. They don’t measure a downloaded PSD or predict the result of a different image split. I used AI to help draft this technical note.</em></p>
+</article></main>
+</body>
+</html>
